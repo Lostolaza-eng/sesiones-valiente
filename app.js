@@ -341,7 +341,7 @@ function formularioPerfil(alGuardar, alCancelar) {
   const p = datos.perfil;
   const iApellido = h('input', { autocomplete: 'family-name', autocapitalize: 'words', value: p?.apellido ?? '' });
   const iNombre = h('input', { autocomplete: 'given-name', autocapitalize: 'words', value: p?.nombre ?? '' });
-  const iCorreo = h('input', { type: 'email', autocomplete: 'off', value: p?.correo ?? CORREO_FUNDACION });
+  const iCorreo = h('input', { type: 'email', autocomplete: 'off', value: p?.correo ?? '' });
   const form = h('form', {
     novalidate: 'novalidate',
     onsubmit(e) {
@@ -350,18 +350,18 @@ function formularioPerfil(alGuardar, alCancelar) {
         id: p?.id ?? nuevoId(),
         apellido: iApellido.value.trim(),
         nombre: iNombre.value.trim(),
-        correo: iCorreo.value.trim(),
+        correo: CORREO_FUNDACION ? '' : iCorreo.value.trim(),
       };
       const errores = {};
       if (!perfil.apellido) errores.apellido = 'Debe indicarse el apellido.';
       if (!perfil.nombre) errores.nombre = 'Debe indicarse el nombre.';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(perfil.correo)) errores.correo = 'Debe indicarse un correo válido.';
+      if (!CORREO_FUNDACION && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(perfil.correo)) errores.correo = 'Debe indicarse un correo válido.';
       if (mostrarErrores(form, errores) && guardar((d) => { d.perfil = perfil; })) alGuardar();
     },
   },
   campo('apellido', 'Apellido del profesional', iApellido),
   campo('nombre', 'Nombre del profesional', iNombre),
-  campo('correo', 'Correo de la fundación', iCorreo, 'A esta dirección se envía el detalle semanal.'),
+  !CORREO_FUNDACION && campo('correo', 'Correo de la fundación', iCorreo, 'A esta dirección se envía el detalle semanal.'),
   h('div', { class: 'botones' }, h('button', { class: 'boton principal' }, p ? 'Guardar' : 'Comenzar'),
     alCancelar && boton('Cancelar', 'boton', alCancelar)));
   return form;
@@ -387,7 +387,7 @@ async function enviarSemana(lunes) {
   const asunto = `Sesiones de ${detalle.profesional.nombre} ${detalle.profesional.apellido}, semana del ${L.rangoSemana(lunes)}`;
   const texto = `Se adjunta el detalle de sesiones de la semana del ${L.rangoSemana(lunes)}. Cantidad de sesiones: `
     + `${t.cantidad}. Cobrado en efectivo por el profesional: ${L.pesos(t.efectivo)}.`;
-  const { correo } = datos.perfil;
+  const correo = CORREO_FUNDACION || datos.perfil.correo;
   const puedeCompartir = !!navigator.canShare?.({ files: [archivo] });
 
   const abierto = await ventana((cerrar) => {
