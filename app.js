@@ -583,20 +583,60 @@ const instalada = () => matchMedia('(display-mode: standalone)').matches || navi
 const esIphone = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+const esAndroid = /Android/.test(navigator.userAgent);
+
+const TRAZO = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const DIBUJOS = {
+  compartir: `<svg ${TRAZO}><path d="M8 9H6v12h12V9h-2M12 15V2.5M8 6l4-4 4 4"/></svg>`,
+  agregar: `<svg ${TRAZO}><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>`,
+  puntos: `<svg ${TRAZO} style="stroke-width:4"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>`,
+};
+
+function dibujo(nombre) {
+  const d = h('span', { class: 'dibujo' });
+  d.innerHTML = DIBUJOS[nombre];
+  return d;
+}
+
+/** En iPhone no existe un botón para instalar: se muestra qué tocar, paso por paso. */
+function pantallaInstalarIphone() {
+  const paso = (titulo, muestra, nota) => h('li', {}, h('p', { class: 'titulo' }, titulo), muestra,
+    nota && h('p', { class: 'ayuda' }, nota));
+  return [
+    h('h2', {}, 'Instalar la aplicación'),
+    h('p', { class: 'intro' }, 'Son tres toques y se hace una sola vez.'),
+    h('ol', { class: 'pasos' },
+      paso('Tocar Compartir', h('div', { class: 'muestra' }, dibujo('compartir'), 'Compartir'),
+        h('span', {}, 'Está en la barra del navegador, fuera de esta página. Si no se ve, aparece al tocar los tres puntos ',
+          dibujo('puntos'), '.')),
+      paso('Elegir «Agregar a inicio»', h('div', { class: 'muestra fila' }, 'Agregar a inicio', dibujo('agregar')),
+        'Está más abajo en la lista. Si no aparece, se debe tocar «Ver más».'),
+      paso('Tocar «Agregar»', h('div', { class: 'muestra azul' }, 'Agregar'), 'Está arriba, a la derecha. Si figura «Abrir como app web», debe quedar activado.')),
+    h('div', { class: 'final' }, h('img', { src: 'iconos/icono-180.png', alt: '' }),
+      h('p', {}, 'Listo. Desde ese momento se ingresa con este ícono, en la pantalla de inicio del teléfono.')),
+  ];
+}
+
 function avisoInstalar() {
   if (instalada()) return null;
   if (esIphone) {
-    return h('div', { class: 'aviso' }, 'Antes de comenzar, la aplicación debe agregarse a la pantalla de inicio: en Safari, '
-      + 'botón Compartir y luego «Agregar a inicio». Los datos cargados aquí no pasan a la aplicación instalada.');
+    return h('div', { class: 'aviso' }, 'Esta es la versión del navegador. Se debe ingresar desde el ícono de la pantalla '
+      + 'de inicio: los datos cargados aquí no pasan a la aplicación instalada.');
   }
-  if (!instalador) return null;
-  return h('div', { class: 'aviso' }, h('p', {}, 'La aplicación puede instalarse en la pantalla de inicio del celular.'),
-    boton('Instalar', 'enlace', async () => {
-      const i = instalador;
-      instalador = null;
-      await i.prompt();
-      dibujar();
-    }));
+  if (instalador) {
+    return h('div', { class: 'aviso' }, h('p', { style: 'margin-bottom:12px' }, 'Para ingresar siempre con un toque, conviene instalar la aplicación.'),
+      boton('Instalar la aplicación', 'boton principal ancho', async () => {
+        const i = instalador;
+        instalador = null;
+        await i.prompt();
+        dibujar();
+      }));
+  }
+  if (esAndroid && !datos.perfil) {
+    return h('div', { class: 'aviso' }, 'Para instalar la aplicación, se debe abrir esta página en Chrome, tocar los tres '
+      + 'puntos de arriba y elegir «Agregar a la pantalla principal».');
+  }
+  return null;
 }
 
 // Redibujar borraría lo escrito: solo se hace si no hay una carga en curso.
@@ -631,7 +671,10 @@ function dibujar() {
     h('p', { style: 'margin-bottom:18px' },
       'Estos datos se solicitan una sola vez e identifican el detalle que se envía a la fundación.'),
     formularioPerfil(() => { navigator.storage?.persist?.(); ir('pacientes'); })];
-  $('#contenido').replaceChildren(...[avisoInstalar(), ...cuerpo].filter(Boolean));
+  // Sin datos todavía, en iPhone no se deja cargar nada hasta instalarla: quedaría en el lugar equivocado.
+  const instalarAntes = esIphone && !instalada() && !perfil;
+  $('#contenido').replaceChildren(...(instalarAntes ? pantallaInstalarIphone()
+    : [avisoInstalar(), ...cuerpo].filter(Boolean)));
 }
 
 dibujar();

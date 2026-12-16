@@ -109,6 +109,22 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--rojo);
 .lista .accion { font-size: 14px; color: var(--violeta); flex: none; }
 .separado { margin-top: 22px; }
 
+.ancho { width: 100%; }
+.intro { margin: 4px 0 18px; color: var(--tinta-suave); }
+.pasos { list-style: none; counter-reset: paso; margin: 0; padding: 0; display: grid; gap: 20px; }
+.pasos li { counter-increment: paso; position: relative; padding-left: 48px; display: grid; gap: 8px; }
+.pasos li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 34px; height: 34px; border-radius: 50%; background: var(--violeta); color: #fff; font-weight: 700; display: grid; place-items: center; }
+.pasos .titulo { font-weight: 700; font-size: 18px; line-height: 34px; }
+.muestra { background: var(--superficie); border: 1px solid var(--linea); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; font-size: 17px; }
+.muestra.fila { justify-content: space-between; }
+.muestra.azul { color: #0060c7; font-weight: 700; justify-content: flex-end; }
+.dibujo { display: inline-flex; vertical-align: middle; }
+.dibujo svg { width: 22px; height: 22px; }
+.muestra .dibujo svg { width: 30px; height: 30px; }
+.muestra:not(.fila) .dibujo { color: #0060c7; }
+.final { display: flex; align-items: center; gap: 14px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--linea); }
+.final img { width: 60px; height: 60px; border-radius: 14px; border: 1px solid var(--linea); flex: none; }
+
 dialog { border: 0; border-radius: 16px; padding: 20px 18px; width: min(calc(100vw - 24px), 520px); max-width: none; max-height: calc(100dvh - 32px); overflow-y: auto; color: inherit; background: var(--superficie); overscroll-behavior: contain; }
 dialog::backdrop { background: rgb(36 27 51 / .55); }
 dialog > div { display: grid; gap: 16px; }
