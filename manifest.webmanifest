@@ -1,0 +1,17 @@
+{
+  "name": "Sesiones Fundación Valiente",
+  "short_name": "Sesiones",
+  "description": "Registro de sesiones de los profesionales de Fundación Valiente",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f3f8",
+  "theme_color": "#4b2a7a",
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "iconos/icono-512-adaptable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
