@@ -1,4 +1,4 @@
-import { CORREO_FUNDACION, PRESTACIONES } from './config.js';
+import { CORREO_FUNDACION, PRESTACIONES, SERVIDOR } from './config.js';
 import { armarExcel, armarPdf, nombreArchivo } from './exportar.js';
 import * as L from './logica.js';
 
@@ -342,25 +342,31 @@ function formularioPerfil(alGuardar, alCancelar) {
   const iApellido = h('input', { autocomplete: 'family-name', autocapitalize: 'words', value: p?.apellido ?? '' });
   const iNombre = h('input', { autocomplete: 'given-name', autocapitalize: 'words', value: p?.nombre ?? '' });
   const iCorreo = h('input', { type: 'email', autocomplete: 'off', value: p?.correo ?? '' });
+  const pideClave = !!SERVIDOR && !p;
+  const iClave = h('input', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
   const form = h('form', {
     novalidate: 'novalidate',
     onsubmit(e) {
       e.preventDefault();
       const perfil = {
+        ...p,
         id: p?.id ?? nuevoId(),
         apellido: iApellido.value.trim(),
         nombre: iNombre.value.trim(),
         correo: CORREO_FUNDACION ? '' : iCorreo.value.trim(),
+        clave: pideClave ? iClave.value.trim() : p?.clave,
       };
       const errores = {};
       if (!perfil.apellido) errores.apellido = 'Debe indicarse el apellido.';
       if (!perfil.nombre) errores.nombre = 'Debe indicarse el nombre.';
+      if (pideClave && !perfil.clave) errores.clave = 'Debe indicarse la clave.';
       if (!CORREO_FUNDACION && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(perfil.correo)) errores.correo = 'Debe indicarse un correo válido.';
       if (mostrarErrores(form, errores) && guardar((d) => { d.perfil = perfil; })) alGuardar();
     },
   },
   campo('apellido', 'Apellido del profesional', iApellido),
   campo('nombre', 'Nombre del profesional', iNombre),
+  pideClave && campo('clave', 'Clave de la fundación', iClave, 'La entrega la fundación junto con la aplicación.'),
   !CORREO_FUNDACION && campo('correo', 'Correo de la fundación', iCorreo, 'A esta dirección se envía el detalle semanal.'),
   h('div', { class: 'botones' }, h('button', { class: 'boton principal' }, p ? 'Guardar' : 'Comenzar'),
     alCancelar && boton('Cancelar', 'boton', alCancelar)));
@@ -378,7 +384,173 @@ function descargar(bytes, nombre, tipo) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+/** Pide la clave de la fundación (una sola vez, o de nuevo si no es correcta). */
+function pedirClave(incorrecta) {
+  return ventana((cerrar) => {
+    const iClave = h('input', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+    const form = h('form', {
+      novalidate: 'novalidate',
+      onsubmit(e) {
+        e.preventDefault();
+        const clave = iClave.value.trim();
+        if (!mostrarErrores(form, clave ? {} : { clave: 'Debe indicarse la clave.' })) return;
+        if (guardar((d) => { d.perfil.clave = clave; })) cerrar(true);
+      },
+    },
+    campo('clave', 'Clave de la fundación', iClave, 'La entrega la fundación. Se solicita una sola vez.'),
+    h('div', { class: 'botones' }, h('button', { class: 'boton principal' }, 'Continuar'),
+      boton('Cancelar', 'boton', () => cerrar())));
+    return [h('h2', {}, incorrecta ? 'La clave no es correcta' : 'Clave de la fundación'), form];
+  });
+}
+
+/** Envía y devuelve la respuesta; motivo 'conexion' si no hubo una respuesta clara. */
+async function pedirAlServidor(pedido) {
+  try {
+    // Sin encabezado de tipo: así el navegador no hace una consulta previa, que Google no contesta.
+    const r = await fetch(SERVIDOR, {
+      method: 'POST',
+      body: JSON.stringify({ clave: datos.perfil.clave, ...pedido }),
+      signal: AbortSignal.timeout?.(60000),
+    });
+    return await r.json();
+  } catch {
+    return { ok: false, motivo: 'conexion' };
+  }
+}
+
+// --- Recordatorio de los viernes ------------------------------------------------------
+
+const admiteAvisos = () => !!SERVIDOR && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+/** Informa a la fundación quién usa la app y, si activó el recordatorio, adónde enviarlo. */
+function informarProfesional(aviso) {
+  const { id, apellido, nombre } = datos.perfil;
+  return pedirAlServidor({ tipo: 'profesional', profesional: { id, apellido, nombre }, aviso });
+}
+
+async function suscribir() {
+  const { avisos } = await (await fetch(SERVIDOR)).json();
+  const clave = Uint8Array.from(atob(avisos.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const registro = await navigator.serviceWorker.ready;
+  return (await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: clave })).endpoint;
+}
+
+/** Debe llamarse al tocar un botón: el teléfono pide el permiso en ese momento. */
+async function activarRecordatorio() {
+  let texto = 'No se pudo activar el recordatorio. Puede intentarse más tarde desde «Mis datos».';
+  try {
+    if (await Notification.requestPermission() !== 'granted') {
+      texto = 'El teléfono no autorizó las notificaciones. Pueden habilitarse en los ajustes del teléfono.';
+    } else {
+      const aviso = await suscribir();
+      const r = await informarProfesional(aviso);
+      if (r.ok && guardar((d) => { d.perfil.aviso = aviso; })) texto = 'El recordatorio de los viernes quedó activado.';
+      else if (r.motivo === 'clave') texto = 'La clave de la fundación no es correcta. El recordatorio no se activó.';
+    }
+  } catch { /* queda el mensaje general */ }
+  avisar(texto);
+}
+
+async function desactivarRecordatorio() {
+  const r = await informarProfesional(null);
+  if (!r.ok) { avisar('No se pudo desactivar. Conviene revisar la conexión a internet.'); return; }
+  guardar((d) => { d.perfil.aviso = null; });
+  avisar('El recordatorio quedó desactivado.');
+}
+
+/** Se ofrece una sola vez; después se maneja desde «Mis datos». */
+async function ofrecerRecordatorio() {
+  if (!admiteAvisos() || datos.perfil.avisoOfrecido) return;
+  guardar((d) => { d.perfil.avisoOfrecido = true; });
+  let activacion;
+  await ventana((cerrar) => [
+    h('h2', {}, 'Recordatorio semanal'),
+    h('p', {}, 'Los viernes a la noche, el teléfono puede recordar el envío de las sesiones a la fundación.'),
+    h('div', { class: 'botones' },
+      boton('Activar recordatorio', 'boton principal', () => { activacion = activarRecordatorio(); cerrar(); }),
+      boton('Ahora no', 'boton', () => cerrar())),
+  ]);
+  await activacion;
+}
+
+/** Al comenzar: comprueba la clave y ofrece el recordatorio. Sin conexión, se resuelve al primer envío. */
+async function presentarse() {
+  if (!SERVIDOR) return;
+  let r = await informarProfesional(null);
+  while (r.motivo === 'clave') {
+    if (!await pedirClave(true)) return;
+    r = await informarProfesional(null);
+  }
+  if (r.ok) await ofrecerRecordatorio();
+}
+
+// El teléfono puede cambiar la dirección de las notificaciones: se actualiza al abrir la app.
+async function renovarRecordatorio() {
+  if (!datos.perfil?.aviso || !admiteAvisos() || Notification.permission !== 'granted') return;
+  try {
+    const aviso = await suscribir();
+    if (aviso !== datos.perfil.aviso && (await informarProfesional(aviso)).ok) guardar((d) => { d.perfil.aviso = aviso; });
+  } catch { /* se vuelve a intentar la próxima vez */ }
+}
+
+async function enviarDirecto(lunes) {
+  const detalle = L.detalleSemana(datos, lunes);
+  const firma = L.firmaSemana(datos, lunes);
+  const t = L.totales(detalle.sesiones);
+  const seguir = await preguntar({
+    titulo: 'Enviar a la fundación',
+    cuerpo: [`Semana del ${L.rangoSemana(lunes)}: ${t.cantidad} ${t.cantidad === 1 ? 'sesión' : 'sesiones'}, `
+      + `${L.pesos(t.efectivo)} cobrados en efectivo.`],
+    botones: [['Enviar', true, 'principal'], ['Cancelar', false]],
+  });
+  if (!seguir) return;
+  let modo;
+  let incorrecta = false;
+  for (;;) {
+    if ((!datos.perfil.clave || incorrecta) && !await pedirClave(incorrecta)) return;
+    let terminar;
+    const espera = ventana((cerrar) => { terminar = cerrar; return [h('h2', {}, 'Enviando'), h('p', {}, 'Puede demorar unos segundos.')]; });
+    const r = await pedirAlServidor({ detalle, modo });
+    terminar();
+    await espera;
+    if (r.ok) {
+      if (guardar((d) => { d.envios[lunes] = { firma, fecha: hoy() }; })) {
+        dibujar();
+        avisar('La fundación recibió el detalle de la semana.');
+        await ofrecerRecordatorio();
+      }
+      return;
+    }
+    incorrecta = r.motivo === 'clave';
+    if (r.motivo === 'otro_telefono') {
+      modo = await preguntar({
+        titulo: 'Ya existe un envío de esta semana',
+        cuerpo: [`La fundación tiene ${r.cantidad} ${r.cantidad === 1 ? 'sesión' : 'sesiones'} a nombre de `
+          + `${datos.perfil.nombre} ${datos.perfil.apellido} en esta semana, enviadas desde otro teléfono o antes de reinstalar la aplicación.`,
+        'Si esas sesiones no figuran en este teléfono, deben conservarse.'],
+        botones: [['Conservarlas y agregar estas', 'agregar', 'principal'], ['Reemplazarlas por estas', 'reemplazar'],
+          ['Cancelar', undefined]],
+      });
+      if (!modo) return;
+    } else if (!incorrecta) {
+      const otraVez = await preguntar({
+        titulo: 'No se pudo enviar',
+        cuerpo: [r.motivo === 'conexion' ? 'No hubo respuesta. Conviene revisar la conexión a internet.'
+          : 'El envío no pudo guardarse. Si continúa ocurriendo, debe avisarse a la fundación.',
+        'Las sesiones siguen guardadas en este teléfono y la semana queda sin enviar.'],
+        botones: [['Reintentar', true, 'principal'], ['Cerrar', false]],
+      });
+      if (!otraVez) return;
+    }
+  }
+}
+
 async function enviarSemana(lunes) {
+  if (SERVIDOR) {
+    await enviarDirecto(lunes);
+    return;
+  }
   const detalle = L.detalleSemana(datos, lunes);
   const firma = L.firmaSemana(datos, lunes);
   const t = L.totales(detalle.sesiones);
@@ -652,7 +824,19 @@ addEventListener('beforeinstallprompt', (e) => {
 // --- Dibujo general ------------------------------------------------------------------------
 
 const misDatos = () => ventana((cerrar) => [h('h2', {}, 'Mis datos'),
-  formularioPerfil(() => { cerrar(); dibujar(); avisar('Los datos quedaron guardados.'); }, () => cerrar())]);
+  formularioPerfil(() => {
+    cerrar();
+    dibujar();
+    avisar('Los datos quedaron guardados.');
+    if (SERVIDOR) informarProfesional(datos.perfil.aviso ?? null);
+  }, () => cerrar()),
+  admiteAvisos() && h('div', { class: 'botones' },
+    h('p', { class: 'ayuda' }, `Recordatorio de los viernes a la noche: ${datos.perfil.aviso ? 'activado' : 'desactivado'}.`),
+    boton(datos.perfil.aviso ? 'Desactivar recordatorio' : 'Activar recordatorio', 'boton', async () => {
+      const listo = datos.perfil.aviso ? desactivarRecordatorio() : activarRecordatorio();
+      cerrar();
+      await listo;
+    }))].filter(Boolean));
 
 function dibujar() {
   formularioVigente = null;
@@ -670,14 +854,19 @@ function dibujar() {
   const cuerpo = perfil ? contenido() : [
     h('p', { style: 'margin-bottom:18px' },
       'Estos datos se solicitan una sola vez e identifican el detalle que se envía a la fundación.'),
-    formularioPerfil(() => { navigator.storage?.persist?.(); ir('pacientes'); })];
+    formularioPerfil(() => { navigator.storage?.persist?.(); ir('pacientes'); presentarse(); })];
   // Sin datos todavía, en iPhone no se deja cargar nada hasta instalarla: quedaría en el lugar equivocado.
   const instalarAntes = esIphone && !instalada() && !perfil;
   $('#contenido').replaceChildren(...(instalarAntes ? pantallaInstalarIphone()
     : [avisoInstalar(), ...cuerpo].filter(Boolean)));
 }
 
+if (location.hash === '#sesiones') seccion = 'sesiones';
 dibujar();
+renovarRecordatorio();
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data === 'sesiones' && datos.perfil && sinCargaEnCurso()) ir('sesiones');
+});
 setInterval(() => formularioVigente?.alDia(), 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) formularioVigente?.alDia(); });
 addEventListener('storage', (e) => {

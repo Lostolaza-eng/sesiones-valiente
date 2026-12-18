@@ -1,5 +1,5 @@
 // Arma el PDF y el Excel del detalle semanal, sin librerías, para que funcione sin conexión.
-import { fechaCorta, fechaLarga, pesos, rangoSemana, totales } from './logica.js';
+import { fechaCorta, fechaDe, fechaLarga, pesos, rangoSemana, totales } from './logica.js';
 
 export function nombreArchivo(detalle, extension) {
   const quien = `${detalle.profesional.apellido} ${detalle.profesional.nombre}`
@@ -109,7 +109,7 @@ export function armarPdf(detalle, generado = new Date()) {
   texto(`Sesiones: ${t.cantidad}`, M, y, 11, { negrita: true });
   texto(`Cobrado en efectivo por el profesional: ${importe(t.efectivo)}`, M, y - 16, 11, { negrita: true });
   texto(`Sesiones que cobra la fundación: ${t.porFundacion}`, M, y - 32, 11);
-  const pie = `Generado el ${generado.toLocaleDateString('es-AR')}. Reemplaza cualquier detalle anterior de esta semana.`;
+  const pie = `Generado el ${fechaCorta(fechaDe(generado))}. Reemplaza cualquier detalle anterior de esta semana.`;
   paginas.forEach((p, i) => {
     c = p;
     texto(`${pie}  Página ${i + 1} de ${paginas.length}`, M, 20, 8, { color: GRIS });
@@ -188,11 +188,12 @@ const xml = (t) => String(t).replace(/[\u0000-\u001f]/g, ' ').replace(/&/g, '&am
 
 const serieFecha = (fecha) => Math.round(Date.parse(`${fecha}T00:00:00Z`) / 86400000) + 25569;
 
-/** Una fila por sesión, con el profesional en cada una, para poder juntar los de varios. */
-export function armarExcel(detalle) {
+/** Una fila por sesión. Recibe el detalle de un profesional o una lista con los de varios. */
+export function armarExcel(detalles) {
+  const sesiones = [].concat(detalles).flatMap((d) => d.sesiones.map((s) => ({ ...s, profesional: d.profesional })));
   // estilos: 0 común, 1 encabezado, 2 fecha, 3 hora, 4 importe
   const columnas = [
-    ['Profesional', 26, 0, () => `${detalle.profesional.apellido}, ${detalle.profesional.nombre}`],
+    ['Profesional', 26, 0, (s) => `${s.profesional.apellido}, ${s.profesional.nombre}`],
     ['Fecha', 12, 2, (s) => serieFecha(s.fecha)],
     ['Día', 12, 0, (s) => fechaLarga(s.fecha).split(' ')[0]],
     ['Inicio', 9, 3, (s) => { const [h, m] = s.hora.split(':'); return (h * 60 + Number(m)) / 1440; }],
@@ -203,7 +204,9 @@ export function armarExcel(detalle) {
     ['Valor de la sesión', 18, 4, (s) => (s.valor_cents === null ? null : s.valor_cents / 100)],
     ['Quién cobra', 24, 0, quienCobra],
     ['Importe cobrado en efectivo', 27, 4, (s) => (s.cobrado_cents === null ? null : s.cobrado_cents / 100)],
-    ['Código', 38, 0, (s) => s.id],
+    ['Código sesión', 38, 0, (s) => s.id],
+    ['Código paciente', 38, 0, (s) => s.paciente.id],
+    ['Código profesional', 38, 0, (s) => s.profesional.id],
   ];
   const letra = (i) => String.fromCharCode(65 + i);
   const celda = (valor, estilo, i, fila) => {
@@ -214,7 +217,7 @@ export function armarExcel(detalle) {
   };
   const filas = [
     `<row r="1">${columnas.map(([t], i) => celda(t, 1, i, 1)).join('')}</row>`,
-    ...detalle.sesiones.map((s, n) => `<row r="${n + 2}">${columnas.map(([, , e, v], i) => celda(v(s), e, i, n + 2))
+    ...sesiones.map((s, n) => `<row r="${n + 2}">${columnas.map(([, , e, v], i) => celda(v(s), e, i, n + 2))
       .join('')}</row>`),
   ];
   const ns = 'http://schemas.openxmlformats.org';
