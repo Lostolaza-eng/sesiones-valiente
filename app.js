@@ -861,6 +861,26 @@ function dibujar() {
     : [avisoInstalar(), ...cuerpo].filter(Boolean)));
 }
 
+// Algunos Android (por ejemplo Samsung) muestran la app instalada detrás de las barras del teléfono
+// sin informar su tamaño. Si la app ocupa toda la pantalla y no hay medida, se deja un lugar fijo.
+function lugarDeBarras() {
+  const raiz = document.documentElement;
+  raiz.style.removeProperty('--arriba');
+  raiz.style.removeProperty('--abajo');
+  if (!/Android/i.test(navigator.userAgent)) return;
+  const prueba = h('div', { style: 'position:fixed;top:0;height:var(--arriba);visibility:hidden' });
+  document.body.append(prueba);
+  const informado = prueba.offsetHeight > 0;
+  prueba.remove();
+  const pantallaCompleta = window.innerHeight >= screen.height - 2;
+  if (!informado && pantallaCompleta) {
+    raiz.style.setProperty('--arriba', '34px');
+    raiz.style.setProperty('--abajo', '48px');
+  }
+}
+lugarDeBarras();
+window.addEventListener('resize', lugarDeBarras);
+
 if (location.hash === '#sesiones') seccion = 'sesiones';
 dibujar();
 renovarRecordatorio();
