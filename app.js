@@ -836,7 +836,8 @@ const misDatos = () => ventana((cerrar) => [h('h2', {}, 'Mis datos'),
       const listo = datos.perfil.aviso ? desactivarRecordatorio() : activarRecordatorio();
       cerrar();
       await listo;
-    }))].filter(Boolean));
+    })),
+  h('p', { class: 'ayuda' }, `Versión ${VERSION_APP}${medidas ? ` (${medidas})` : ''}`)].filter(Boolean));
 
 function dibujar() {
   formularioVigente = null;
@@ -863,6 +864,10 @@ function dibujar() {
 
 // Algunos Android (por ejemplo Samsung) muestran la app instalada detrás de las barras del teléfono
 // sin informar su tamaño. Si la app ocupa toda la pantalla y no hay medida, se deja un lugar fijo.
+// Debe coincidir con VERSION de sw.js. Se muestra en «Mis datos» para saber qué versión tiene cada teléfono.
+const VERSION_APP = 8;
+let medidas = '';
+
 function lugarDeBarras() {
   const raiz = document.documentElement;
   raiz.style.removeProperty('--arriba');
@@ -873,6 +878,7 @@ function lugarDeBarras() {
   const informado = prueba.offsetHeight > 0;
   prueba.remove();
   const pantallaCompleta = window.innerHeight >= screen.height - 2;
+  medidas = `${window.innerWidth}×${window.innerHeight} de ${screen.width}×${screen.height}, ${informado ? 'informa' : 'no informa'}`;
   if (!informado && pantallaCompleta) {
     raiz.style.setProperty('--arriba', '34px');
     raiz.style.setProperty('--abajo', '48px');
@@ -894,4 +900,8 @@ addEventListener('storage', (e) => {
   datos = leerDatos();
   if (sinCargaEnCurso()) dibujar();
 });
+// Al llegar una versión nueva, se recarga sola (si no hay nada a medio cargar), así alcanza con abrir la app una vez.
+if (navigator.serviceWorker?.controller) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (sinCargaEnCurso()) location.reload(); });
+}
 navigator.serviceWorker?.register('sw.js').catch(() => {});
