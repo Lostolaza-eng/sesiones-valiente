@@ -1,6 +1,6 @@
 // Guarda la app en el celular para que abra sin conexión.
 // Al publicar cambios hay que subir el número de VERSION para que lleguen a los celulares.
-const VERSION = 'sesiones-4';
+const VERSION = 'sesiones-5';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'app.js', 'logica.js', 'exportar.js', 'config.js',
   'manifest.webmanifest', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png',
   'fuentes/Manrope-Medium.ttf', 'fuentes/Manrope-Bold.ttf', 'fuentes/Fraunces-SemiBold.ttf'];

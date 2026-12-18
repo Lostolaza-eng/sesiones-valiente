@@ -6,7 +6,7 @@ export const SERVIDOR = 'https://script.google.com/macros/s/AKfycbwAMv6NyxMPVPSM
 
 // Correo al que se envía el detalle. Está en base64 solo para que no lo junten los programas que
 // buscan direcciones en internet; no es un secreto. Si queda vacío, la app se lo pide al profesional.
-export const CORREO_FUNDACION = atob('ZnVuZGFjaW9udmFsaWVudGUyMDIxQGdtYWlsLmNvbQ==');
+export const CORREO_FUNDACION = atob('c2VzaW9uZXMudmFsaWVudGVAZ21haWwuY29t');
 
 // Los mismos tipos de prestación del catálogo del sistema de gestión.
 export const PRESTACIONES = [
